@@ -32,17 +32,25 @@
 <script setup lang="ts">
 import { onMounted, onBeforeUnmount, ref } from "vue";
 
+// 窗口显示/隐藏
 const visible = ref(true);
+// 当前输入框内容
 const input = ref("");
+// 最近一条用户消息
 const userText = ref("");
+// 最近一条 AI 回复
 const assistantText = ref("");
+// 是否正在等待 AI 回复
 const loading = ref(false);
 
+// 用浏览器 localStorage 记录一个固定的会话 ID
 const SESSION_KEY = "ai_chat_session_id";
 const sessionId = ref<string>("");
 
+// 记录本次请求的 AbortController，方便中途取消
 let currentAbortController: AbortController | null = null;
 
+// 保证当前浏览器里有一个稳定的 session_id
 function ensureSessionId() {
   const existing = window.localStorage.getItem(SESSION_KEY);
   if (existing) {
@@ -57,22 +65,25 @@ function ensureSessionId() {
   window.localStorage.setItem(SESSION_KEY, id);
 }
 
+// 组件挂载时初始化 session_id
 onMounted(() => {
   ensureSessionId();
 });
 
+// 组件卸载时，如果还有请求在跑，就中断它
 onBeforeUnmount(() => {
   if (currentAbortController) {
     currentAbortController.abort();
   }
 });
 
+// 点击发送时：把问题发给后端，并接收流式回复
 async function handleSend() {
   if (!input.value.trim() || loading.value) return;
 
-  userText.value = input.value;
-  assistantText.value = "";
-  loading.value = true;
+  userText.value = input.value; // 显示用户这次输入
+  assistantText.value = ""; // 清空上一条 AI 回复
+  loading.value = true; // 按钮进入「生成中」状态
 
   currentAbortController = new AbortController();
   const controller = currentAbortController;
@@ -95,7 +106,7 @@ async function handleSend() {
       throw new Error("网络错误");
     }
 
-    // 使用 ReadableStream + TextDecoder 实现打字机效果
+    // 用 ReadableStream + TextDecoder 按片读取后端 SSE 文本
     const reader = response.body.getReader();
     const decoder = new TextDecoder("utf-8");
 

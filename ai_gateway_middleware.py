@@ -3,7 +3,6 @@ from datetime import datetime, timedelta
 from typing import Optional
 
 from fastapi import FastAPI, Request, Response, status
-from fastapi.middleware import Middleware
 from fastapi.responses import JSONResponse
 
 
@@ -14,10 +13,11 @@ logging.basicConfig(
 
 
 def is_token_valid(token: Optional[str]) -> bool:
+    """格式 xxx.时间戳，5 分钟内有效。"""
     if not token or not isinstance(token, str):
         return False
 
-    parts = token.split(".")
+    parts = token.split(".", 1)
     if len(parts) != 2:
         return False
 
@@ -32,7 +32,12 @@ def is_token_valid(token: Optional[str]) -> bool:
     return True
 
 
+app = FastAPI(title="AI Gateway with Age Verification")
+
+
+@app.middleware("http")
 async def age_verification_middleware(request: Request, call_next):
+    """无有效 token 则 403。"""
     token = request.headers.get("X-Age-Verified-Token")
 
     if not is_token_valid(token):
@@ -57,13 +62,9 @@ async def age_verification_middleware(request: Request, call_next):
     return response
 
 
-middleware = [Middleware(age_verification_middleware)]
-
-app = FastAPI(title="AI Gateway with Age Verification", middleware=middleware)
-
-
 @app.post("/ai/chat")
 async def ai_chat_proxy():
+    """验证通过后的占位入口。"""
     return {"message": "request passed age verification and may call AI engine"}
 
 
